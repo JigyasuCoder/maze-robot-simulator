@@ -1,0 +1,16 @@
+body {
+  text-align: center;
+  font-family: Arial;
+}
+
+canvas {
+  border: 2px solid black;
+  background: #f0f0f0;
+}
+
+.info {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin: 10px;
+}

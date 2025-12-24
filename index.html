@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Maze Robot – Stable Wall Follower</title>
+  <style>
+    body { font-family: Arial; text-align: center; }
+    canvas { border: 2px solid black; margin-top: 10px; }
+    button { margin: 5px; padding: 6px 12px; }
+  </style>
+</head>
+<body>
+
+<h2>Maze Robot Simulator</h2>
+<button onclick="reset()">Start / Reset</button>
+<button onclick="startWallFollow()">Wall Follow</button>
+<button onclick="solveAStar()">Solve A*</button>
+
+<canvas id="maze" width="500" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById("maze");
+const ctx = canvas.getContext("2d");
+const cellSize = 50;
+
+// 1 = wall, 0 = path, 2 = exit
+const maze = [
+  [1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,1,0,0,0,0,1],
+  [1,0,1,0,1,0,1,1,0,1],
+  [1,0,1,0,0,0,0,1,0,1],
+  [1,0,1,1,1,1,0,1,0,1],
+  [1,0,0,0,0,1,0,1,0,1],
+  [1,1,1,1,0,1,0,1,0,1],
+  [1,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,2,1]
+];
+
+// ===== ROBOT =====
+let robot, dir;
+let mode = "idle"; // idle | wall | astar
+let path = [], pathIndex = 0;
+let target = null;
+
+function reset() {
+  robot = { x:1, y:1, px:75, py:75 };
+  dir = 1; // 0 up, 1 right, 2 down, 3 left
+  mode = "idle";
+  path = [];
+  pathIndex = 0;
+  target = null;
+}
+reset();
+
+// ===== DRAW =====
+function draw() {
+  ctx.clearRect(0,0,500,500);
+
+  for(let y=0;y<maze.length;y++){
+    for(let x=0;x<maze[0].length;x++){
+      if(maze[y][x]===1) ctx.fillStyle="black";
+      else if(maze[y][x]===2) ctx.fillStyle="gold";
+      else continue;
+      ctx.fillRect(x*cellSize,y*cellSize,cellSize,cellSize);
+    }
+  }
+
+  ctx.fillStyle="red";
+  ctx.beginPath();
+  ctx.arc(robot.px,robot.py,10,0,Math.PI*2);
+  ctx.fill();
+}
+
+// ===== CELL MOVEMENT =====
+function moveToCell(cx,cy){
+  target = {
+    x: cx,
+    y: cy,
+    px: cx*cellSize + cellSize/2,
+    py: cy*cellSize + cellSize/2
+  };
+}
+
+// ===== WALL FOLLOW (NO OSCILLATION) =====
+function startWallFollow(){
+  if(mode!=="wall"){
+    mode="wall";
+    target=null;
+  }
+}
+
+function wallFollowDecision(){
+  // left-hand rule based on direction
+  const dx=[0,1,0,-1];
+  const dy=[-1,0,1,0];
+  const order=[(dir+3)%4, dir, (dir+1)%4, (dir+2)%4];
+
+  for(let nd of order){
+    let nx=robot.x+dx[nd];
+    let ny=robot.y+dy[nd];
+    if(maze[ny][nx]!==1){
+      dir=nd;
+      moveToCell(nx,ny);
+      return;
+    }
+  }
+}
+
+// ===== A* =====
+function solveAStar(){
+  mode="astar";
+  path=aStar();
+  pathIndex=0;
+  target=null;
+}
+
+function aStar(){
+  let start={x:robot.x,y:robot.y}, goal;
+  for(let y=0;y<maze.length;y++)
+    for(let x=0;x<maze[0].length;x++)
+      if(maze[y][x]===2) goal={x,y};
+
+  let open=[start], came={}, g={}, f={};
+  const key=p=>`${p.x},${p.y}`;
+  g[key(start)]=0;
+  f[key(start)]=0;
+
+  while(open.length){
+    open.sort((a,b)=>f[key(a)]-f[key(b)]);
+    let c=open.shift();
+    if(c.x===goal.x&&c.y===goal.y){
+      let r=[]; while(key(c)!==key(start)){ r.unshift(c); c=came[key(c)]; }
+      return r;
+    }
+    for(let [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      let n={x:c.x+dx,y:c.y+dy};
+      if(maze[n.y][n.x]===1) continue;
+      let t=g[key(c)]+1;
+      if(g[key(n)]===undefined||t<g[key(n)]){
+        came[key(n)]=c;
+        g[key(n)]=t;
+        f[key(n)]=t;
+        if(!open.find(p=>p.x===n.x&&p.y===n.y)) open.push(n);
+      }
+    }
+  }
+  return [];
+}
+
+// ===== UPDATE LOOP =====
+function update(){
+  if(target){
+    let dx=target.px-robot.px;
+    let dy=target.py-robot.py;
+    let d=Math.hypot(dx,dy);
+
+    if(d<2){
+      robot.x=target.x;
+      robot.y=target.y;
+      robot.px=target.px;
+      robot.py=target.py;
+      target=null;
+
+      if(maze[robot.y][robot.x]===2){
+        alert("✅ Exit reached!");
+        mode="idle";
+      }
+    }else{
+      robot.px+=dx/d*2;
+      robot.py+=dy/d*2;
+    }
+  }else{
+    if(mode==="wall") wallFollowDecision();
+    if(mode==="astar" && pathIndex<path.length){
+      let p=path[pathIndex++];
+      moveToCell(p.x,p.y);
+    }
+  }
+
+  draw();
+  requestAnimationFrame(update);
+}
+update();
+
+// ===== KEYBOARD JOYSTICK =====
+document.addEventListener("keydown",e=>{
+  const m={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+  if(!m[e.key])return;
+  let nx=robot.x+m[e.key][0];
+  let ny=robot.y+m[e.key][1];
+  if(maze[ny][nx]!==1){
+    mode="idle";
+    moveToCell(nx,ny);
+  }
+});
+</script>
+</body>
+</html>
